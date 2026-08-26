@@ -1,0 +1,15 @@
+{
+  "name": "@cyberpulse/shared",
+  "version": "1.0.0",
+  "description": "Shared types, enums and constants for CyberPulse AI",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch",
+    "test": "echo \"shared: no tests\" && exit 0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

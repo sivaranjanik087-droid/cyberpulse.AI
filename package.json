@@ -1,0 +1,31 @@
+{
+  "name": "cyberpulse",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CyberPulse AI - Real-Time Behavioral Cyber Defense & Autonomous Incident Response Platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "setup": "npm install && npm run db:push && npm run seed",
+    "db:push": "npm run db:push -w @cyberpulse/api",
+    "db:migrate": "npm run db:migrate -w @cyberpulse/api",
+    "seed": "npm run seed -w @cyberpulse/api",
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @cyberpulse/api\" \"npm run dev -w @cyberpulse/web\"",
+    "dev:api": "npm run dev -w @cyberpulse/api",
+    "dev:web": "npm run dev -w @cyberpulse/web",
+    "build": "npm run build -w @cyberpulse/shared && npm run build -w @cyberpulse/api && npm run build -w @cyberpulse/web",
+    "build:api": "npm run build -w @cyberpulse/shared && npm run build -w @cyberpulse/api",
+    "build:web": "npm run build -w @cyberpulse/shared && npm run build -w @cyberpulse/web",
+    "test": "npm run test -w @cyberpulse/shared && npm run test -w @cyberpulse/api && npm run test -w @cyberpulse/web",
+    "test:api": "npm run test -w @cyberpulse/api",
+    "lint": "npm run lint -w @cyberpulse/api && npm run lint -w @cyberpulse/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

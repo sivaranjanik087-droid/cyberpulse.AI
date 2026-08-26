@@ -1,0 +1,407 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users            User[]
+  devices          Device[]
+  securityEvents   SecurityEvent[]
+  incidents        Incident[]
+  responsePolicies ResponsePolicy[]
+  simulations      SimulationRun[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+  behaviorProfiles BehaviorProfile[]
+  anomalies        Anomaly[]
+  riskAssessments  RiskAssessment[]
+  intelRecords     IntelRecord[]
+  correlationRules CorrelationRule[]
+  responseActions  ResponseAction[]
+}
+
+model User {
+  id             String   @id @default(uuid())
+  email          String
+  passwordHash   String
+  name           String
+  role           String   @default("VIEWER")
+  department     String?
+  jobTitle       String?
+  status         String   @default("ACTIVE")
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  lastLoginAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  securityEvents      SecurityEvent[]
+  incidentsAssigned   Incident[]      @relation("IncidentAssignee")
+  incidentsOfUser     Incident[]      @relation("IncidentSubject")
+  behaviorProfile     BehaviorProfile?
+  anomalies           Anomaly[]
+  responseActions     ResponseAction[]
+  refreshTokens       RefreshToken[]
+  sessions            UserSession[]
+  notifications       Notification[]
+  simulationRuns      SimulationRun[]
+
+  @@unique([email, organizationId])
+  @@index([organizationId])
+  @@index([role])
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid())
+  tokenHash    String    @unique
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model UserSession {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  tokenHash    String   @unique
+  ipAddress    String?
+  userAgent    String?
+  isActive     Boolean  @default(true)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Device {
+  id             String   @id @default(uuid())
+  name           String
+  os             String?
+  status         String   @default("MANAGED")
+  ownerUserId    String?
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  riskScore      Float    @default(0)
+  anomalyCount   Int      @default(0)
+  lastSeenAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  securityEvents SecurityEvent[]
+  incidents      Incident[]
+
+  @@index([organizationId])
+  @@index([ownerUserId])
+}
+
+model SecurityEvent {
+  id              String   @id @default(uuid())
+  timestamp       DateTime @default(now())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  userId          String?
+  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  deviceId        String?
+  device          Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  eventType       String
+  source          String
+  ip              String?
+  location        String?
+  metadata        String?
+  severity        String   @default("INFO")
+  anomalyScore    Float?
+  riskContribution Float?
+
+  anomalies       Anomaly[]
+  incidentEvents  IncidentEvent[]
+  simulationRuns  SimulationEvent[]
+
+  @@index([organizationId, timestamp])
+  @@index([organizationId, userId])
+  @@index([organizationId, eventType])
+  @@index([userId])
+  @@index([deviceId])
+}
+
+model BehaviorProfile {
+  id                    String   @id @default(uuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id])
+  loginHoursHistogram   String   @default("[]")
+  knownLocations        String   @default("[]")
+  knownDeviceIds        String   @default("[]")
+  avgSessionMinutes     Float    @default(480)
+  avgApiPerMinuteLow    Float    @default(10)
+  avgApiPerMinuteHigh   Float    @default(50)
+  avgFileAccessPerHour  Float    @default(20)
+  typicalPrivilegeLevel  String  @default("STANDARD")
+  riskScore             Float    @default(0)
+  updatedAt             DateTime @updatedAt
+  createdAt             DateTime @default(now())
+
+  @@index([organizationId])
+}
+
+model Anomaly {
+  id                String   @id @default(uuid())
+  eventId           String
+  event             SecurityEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId            String?
+  user              User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  deviceId          String?
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  eventType         String
+  score             Float
+  confidence        Float
+  status            String   @default("OPEN")
+  factors           String   @default("[]")
+  baselineComparison String  @default("{}")
+  createdAt         DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([userId])
+  @@index([deviceId])
+}
+
+model CorrelationRule {
+  id             String   @id @default(uuid())
+  name           String
+  description    String
+  enabled        Boolean  @default(true)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  eventSequence  String
+  timeWindowSec  Int      @default(120)
+  minEventCount  Int      @default(3)
+  severityBoost  Float    @default(0.2)
+  classification String?
+  priority       Int      @default(100)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+model Incident {
+  id             String   @id @default(uuid())
+  code           String   @unique
+  title          String
+  classification String
+  severity       String
+  status         String   @default("OPEN")
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  riskScore      Float    @default(0)
+  confidence     Float    @default(0)
+  userId         String?
+  user           User?    @relation("IncidentSubject", fields: [userId], references: [id], onDelete: SetNull)
+  deviceId       String?
+  device         Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  assignedToId   String?
+  assignedTo     User?    @relation("IncidentAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  summary        String   @default("")
+  aiInterpretation String @default("")
+  detectedAt     DateTime @default(now())
+  containedAt    DateTime?
+  resolvedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  events          IncidentEvent[]
+  responseActions ResponseAction[]
+  notes           IncidentNote[]
+  riskAssessments RiskAssessment[]
+  simulationRuns  SimulationRun[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, severity])
+  @@index([userId])
+}
+
+model IncidentEvent {
+  id          String @id @default(uuid())
+  incidentId  String
+  incident    Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  eventId     String
+  event       SecurityEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  sequenceNum Int    @default(0)
+  note        String @default("")
+
+  @@index([incidentId])
+}
+
+model IncidentNote {
+  id         String   @id @default(uuid())
+  incidentId String
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  authorId   String?
+  authorName String?
+  content    String
+  createdAt  DateTime @default(now())
+
+  @@index([incidentId])
+}
+
+model RiskAssessment {
+  id              String   @id @default(uuid())
+  incidentId      String
+  incident        Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  score           Float
+  band            String
+  factors         String   @default("[]")
+  confidence      Float
+  formulaVersion  String   @default("risk-formula-v1")
+  predictedRisk   Float?
+  predictionDrivers String @default("[]")
+  predictionNarrative String?
+  computedAt      DateTime @default(now())
+
+  @@index([incidentId])
+  @@index([organizationId, computedAt])
+}
+
+model ResponsePolicy {
+  id             String   @id @default(uuid())
+  name           String
+  description    String
+  enabled        Boolean  @default(true)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  condition      String
+  actions        String
+  requireApproval Boolean @default(true)
+  priority       Int      @default(100)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+model ResponseAction {
+  id             String   @id @default(uuid())
+  incidentId     String?
+  incident       Incident? @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  type           String
+  status         String   @default("EXECUTED")
+  initiatedById  String
+  initiatedBy    User     @relation(fields: [initiatedById], references: [id])
+  targetEntity   String
+  result         String?
+  requiresApproval Boolean @default(false)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  executedAt     DateTime?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([incidentId])
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  timestamp      DateTime @default(now())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  actorUserId    String?
+  actorEmail     String?
+  actorRole      String?
+  action         String
+  resourceType   String
+  resourceId     String?
+  result         String   @default("SUCCESS")
+  ip             String?
+  metadata       String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, timestamp])
+  @@index([action])
+}
+
+model SimulationRun {
+  id             String   @id @default(uuid())
+  scenario       String
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  state          String   @default("IDLE")
+  incidentId     String?
+  incident       Incident? @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  startedAt      DateTime?
+  completedAt    DateTime?
+  config         String?
+  createdAt      DateTime @default(now())
+
+  events         SimulationEvent[]
+
+  @@index([organizationId])
+}
+
+model SimulationEvent {
+  id             String   @id @default(uuid())
+  simulationId   String
+  simulation     SimulationRun @relation(fields: [simulationId], references: [id], onDelete: Cascade)
+  securityEventId String
+  securityEvent  SecurityEvent @relation(fields: [securityEventId], references: [id], onDelete: Cascade)
+  stageIndex     Int
+  emittedAt      DateTime @default(now())
+
+  @@index([simulationId])
+}
+
+model Notification {
+  id             String   @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  category       String
+  severity       String
+  title          String
+  body           String
+  read           Boolean  @default(false)
+  link           String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, userId])
+  @@index([createdAt])
+}
+
+model IntelRecord {
+  id             String   @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  ip             String
+  reputation     String   @default("UNKNOWN")
+  categories     String   @default("[]")
+  country        String?
+  asn            String?
+  firstSeen      DateTime?
+  sources        String   @default("[]")
+  note           String   @default("")
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, ip])
+  @@index([ip])
+}
